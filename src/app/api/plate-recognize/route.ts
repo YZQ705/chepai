@@ -101,12 +101,27 @@ async function baiduPlateRecognition(imageBase64: string): Promise<PlateRecognit
     const data = await response.json();
     console.log('百度云 OCR 响应:', JSON.stringify(data, null, 2));
 
-    if (data.words_result && data.words_result.length > 0) {
-      const result = data.words_result[0];
+    // 百度云车牌识别返回的 words_result 是对象，不是数组
+    if (data.words_result && data.words_result.number) {
+      // probability 是数组，取平均值
+      const probabilities = data.words_result.probability;
+      const avgConfidence = probabilities 
+        ? probabilities.reduce((a: number, b: number) => a + b, 0) / probabilities.length 
+        : 0.95;
+
+      // 颜色映射
+      const colorMap: Record<string, string> = {
+        'blue': '蓝色',
+        'yellow': '黄色',
+        'green': '绿色',
+        'white': '白色',
+        'black': '黑色',
+      };
+
       return {
-        plateNumber: result.number,
-        confidence: result.probability || 0.95,
-        color: result.color || '蓝色',
+        plateNumber: data.words_result.number,
+        confidence: avgConfidence,
+        color: colorMap[data.words_result.color] || data.words_result.color || '蓝色',
         timestamp: new Date(),
       };
     }
