@@ -1,0 +1,19 @@
+version: '3.8'
+
+services:
+  parking-system:
+    build: .
+    container_name: parking-system
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - BAIDU_OCR_API_KEY=${BAIDU_OCR_API_KEY}
+      - BAIDU_OCR_SECRET_KEY=${BAIDU_OCR_SECRET_KEY}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
