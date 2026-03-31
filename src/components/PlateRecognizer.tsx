@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Camera, Upload, CheckCircle, XCircle, Car, Loader2 } from 'lucide-react';
+import { Camera, Upload, CheckCircle, XCircle, Car, Loader2, Image as ImageIcon } from 'lucide-react';
 import { PlateRecognitionResult, ParkingSpace } from '@/types';
 
 interface Props {
@@ -16,7 +16,7 @@ export default function PlateRecognizer({ onRefresh }: Props) {
   const [mode, setMode] = useState<'entry' | 'exit'>('entry');
   const [plateNumber, setPlateNumber] = useState('');
   const [recognizing, setRecognizing] = useState(false);
-  const [recognizingResult, setRecognizingResult] = useState<PlateRecognitionResult | null>(null);
+  const [recognizingResult, setRecognizingResult] = useState<(PlateRecognitionResult & { usedBaiduOcr?: boolean }) | null>(null);
   const [processing, setProcessing] = useState(false);
   const [result, setResult] = useState<{
     success: boolean;
@@ -24,10 +24,37 @@ export default function PlateRecognizer({ onRefresh }: Props) {
     space?: ParkingSpace;
     fee?: number;
   } | null>(null);
+  const [previewImage, setPreviewImage] = useState<string | null>(null);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const handleRecognize = async (useSimulation = true) => {
+  // 处理图片上传
+  const handleImageUpload = async (file: File) => {
+    // 检查文件类型
+    if (!file.type.startsWith('image/')) {
+      alert('请上传图片文件');
+      return;
+    }
+
+    // 检查文件大小（最大 10MB）
+    if (file.size > 10 * 1024 * 1024) {
+      alert('图片大小不能超过 10MB');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      const base64 = e.target?.result as string;
+      setPreviewImage(base64);
+      
+      // 自动开始识别
+      await recognizeFromImage(base64);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  // 使用百度云 OCR 识别图片
+  const recognizeFromImage = async (imageBase64: string) => {
     setRecognizing(true);
     setRecognizingResult(null);
     
@@ -35,7 +62,36 @@ export default function PlateRecognizer({ onRefresh }: Props) {
       const response = await fetch('/api/plate-recognize', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ useSimulation }),
+        body: JSON.stringify({ image: imageBase64, useSimulation: false }),
+      });
+      
+      const data = await response.json();
+      
+      if (data.success) {
+        setRecognizingResult(data.data);
+        setPlateNumber(data.data.plateNumber);
+      } else {
+        alert('识别失败：' + (data.error || '未知错误'));
+      }
+    } catch (error) {
+      console.error('车牌识别失败:', error);
+      alert('识别失败，请重试');
+    } finally {
+      setRecognizing(false);
+    }
+  };
+
+  // 模拟识别
+  const handleSimulateRecognize = async () => {
+    setRecognizing(true);
+    setRecognizingResult(null);
+    setPreviewImage(null);
+    
+    try {
+      const response = await fetch('/api/plate-recognize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ useSimulation: true }),
       });
       
       const data = await response.json();
@@ -89,6 +145,7 @@ export default function PlateRecognizer({ onRefresh }: Props) {
         });
         setPlateNumber('');
         setRecognizingResult(null);
+        setPreviewImage(null);
         onRefresh?.();
       } else {
         setResult({
@@ -114,6 +171,9 @@ export default function PlateRecognizer({ onRefresh }: Props) {
           <CardTitle className="text-white flex items-center gap-2">
             <Camera className="w-5 h-5" />
             车牌识别
+            <Badge className="ml-2 bg-green-500/20 text-green-400 border-green-500/30">
+              百度云OCR已接入
+            </Badge>
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -136,27 +196,47 @@ export default function PlateRecognizer({ onRefresh }: Props) {
             </Button>
           </div>
 
-          {/* 模拟拍照按钮 */}
+          {/* 图片预览 */}
+          {previewImage && (
+            <div className="relative rounded-lg overflow-hidden border border-white/20">
+              <img 
+                src={previewImage} 
+                alt="车牌图片" 
+                className="w-full h-48 object-cover"
+              />
+              {recognizing && (
+                <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
+                  <div className="flex items-center gap-2 text-white">
+                    <Loader2 className="w-6 h-6 animate-spin" />
+                    <span>百度云识别中...</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 上传和模拟按钮 */}
           <div className="grid grid-cols-2 gap-2">
             <Button
-              onClick={() => handleRecognize(true)}
+              onClick={() => fileInputRef.current?.click()}
               disabled={recognizing}
               className="bg-blue-500 hover:bg-blue-600"
             >
               {recognizing ? (
                 <Loader2 className="w-4 h-4 mr-2 animate-spin" />
               ) : (
-                <Camera className="w-4 h-4 mr-2" />
+                <Upload className="w-4 h-4 mr-2" />
               )}
-              模拟识别
+              上传图片识别
             </Button>
             <Button
               variant="outline"
-              onClick={() => fileInputRef.current?.click()}
+              onClick={handleSimulateRecognize}
+              disabled={recognizing}
               className="bg-white/10 border-white/20 text-white hover:bg-white/20"
             >
-              <Upload className="w-4 h-4 mr-2" />
-              上传图片
+              <ImageIcon className="w-4 h-4 mr-2" />
+              模拟识别
             </Button>
             <input
               ref={fileInputRef}
@@ -166,12 +246,7 @@ export default function PlateRecognizer({ onRefresh }: Props) {
               onChange={(e) => {
                 const file = e.target.files?.[0];
                 if (file) {
-                  const reader = new FileReader();
-                  reader.onloadend = () => {
-                    // 这里可以调用实际的百度 OCR API
-                    handleRecognize(true);
-                  };
-                  reader.readAsDataURL(file);
+                  handleImageUpload(file);
                 }
               }}
             />
@@ -186,6 +261,9 @@ export default function PlateRecognizer({ onRefresh }: Props) {
                 <Badge variant="outline" className="ml-auto bg-blue-500/20 text-blue-400 border-blue-500/30">
                   置信度: {(recognizingResult.confidence * 100).toFixed(0)}%
                 </Badge>
+                {recognizingResult.usedBaiduOcr && (
+                  <Badge className="bg-green-500/20 text-green-400">百度云</Badge>
+                )}
               </div>
               <div className="grid grid-cols-2 gap-2 text-sm">
                 <div>
@@ -287,7 +365,8 @@ export default function PlateRecognizer({ onRefresh }: Props) {
             <div className="h-64 flex items-center justify-center text-gray-500">
               <div className="text-center">
                 <Camera className="w-12 h-12 mx-auto mb-2 opacity-50" />
-                <p>请识别或输入车牌号</p>
+                <p>请上传车牌图片或使用模拟识别</p>
+                <p className="text-sm mt-2 text-gray-600">支持百度云 OCR 真实识别</p>
               </div>
             </div>
           )}

@@ -5,6 +5,9 @@ import { PlateRecognitionResult, ApiResponse } from '@/types';
 const BAIDU_OCR_API_URL = 'https://aip.baidubce.com/rest/2.0/ocr/v1/license_plate';
 const BAIDU_TOKEN_URL = 'https://aip.baidubce.com/oauth/2.0/token';
 
+// 缓存 Access Token
+let cachedToken: { token: string; expiry: number } | null = null;
+
 // 获取百度云 Access Token
 async function getBaiduAccessToken(): Promise<string | null> {
   const apiKey = process.env.BAIDU_OCR_API_KEY;
@@ -15,6 +18,11 @@ async function getBaiduAccessToken(): Promise<string | null> {
     return null;
   }
 
+  // 检查缓存是否有效（提前5分钟刷新）
+  if (cachedToken && cachedToken.expiry > Date.now() + 5 * 60 * 1000) {
+    return cachedToken.token;
+  }
+
   try {
     const response = await fetch(
       `${BAIDU_TOKEN_URL}?grant_type=client_credentials&client_id=${apiKey}&client_secret=${secretKey}`,
@@ -22,7 +30,18 @@ async function getBaiduAccessToken(): Promise<string | null> {
     );
 
     const data = await response.json();
-    return data.access_token;
+    
+    if (data.access_token) {
+      // 缓存 token（30天有效期，但提前刷新）
+      cachedToken = {
+        token: data.access_token,
+        expiry: Date.now() + (data.expires_in - 300) * 1000,
+      };
+      return data.access_token;
+    }
+    
+    console.error('获取 Access Token 失败:', data);
+    return null;
   } catch (error) {
     console.error('获取百度云 Access Token 失败:', error);
     return null;
@@ -31,7 +50,6 @@ async function getBaiduAccessToken(): Promise<string | null> {
 
 // 模拟车牌识别（用于演示）
 function simulatePlateRecognition(): PlateRecognitionResult {
-  // 模拟车牌号列表
   const mockPlates = [
     '京A12345',
     '京B88888',
@@ -48,7 +66,7 @@ function simulatePlateRecognition(): PlateRecognitionResult {
   const vehicleTypes = ['sedan', 'suv', 'truck'];
 
   const plateNumber = mockPlates[Math.floor(Math.random() * mockPlates.length)];
-  const confidence = 0.85 + Math.random() * 0.15; // 85%-100% 置信度
+  const confidence = 0.85 + Math.random() * 0.15;
 
   return {
     plateNumber,
@@ -69,23 +87,33 @@ async function baiduPlateRecognition(imageBase64: string): Promise<PlateRecognit
   }
 
   try {
+    // 移除 base64 前缀（如果有）
+    const base64Data = imageBase64.replace(/^data:image\/\w+;base64,/, '');
+    
     const response = await fetch(`${BAIDU_OCR_API_URL}?access_token=${accessToken}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
       },
-      body: `image=${encodeURIComponent(imageBase64)}`,
+      body: `image=${encodeURIComponent(base64Data)}&multi_detect=false`,
     });
 
     const data = await response.json();
+    console.log('百度云 OCR 响应:', JSON.stringify(data, null, 2));
 
-    if (data.words_result) {
+    if (data.words_result && data.words_result.length > 0) {
+      const result = data.words_result[0];
       return {
-        plateNumber: data.words_result.number,
-        confidence: data.words_result.probability || 0.95,
-        color: data.words_result.color,
+        plateNumber: result.number,
+        confidence: result.probability || 0.95,
+        color: result.color || '蓝色',
         timestamp: new Date(),
       };
+    }
+
+    // 如果识别失败，返回错误信息
+    if (data.error_code) {
+      console.error('百度云 OCR 错误:', data.error_code, data.error_msg);
     }
 
     return null;
@@ -101,26 +129,34 @@ export async function POST(request: NextRequest) {
     const { image, useSimulation } = body;
 
     let result: PlateRecognitionResult;
+    let usedBaiduOcr = false;
 
-    // 如果没有图片或明确要求模拟，则使用模拟识别
-    if (!image || useSimulation || !process.env.BAIDU_OCR_API_KEY) {
+    // 如果明确要求模拟，则使用模拟识别
+    if (useSimulation) {
       result = simulatePlateRecognition();
-    } else {
+    } else if (image) {
       // 尝试使用百度云 OCR
       const baiduResult = await baiduPlateRecognition(image);
       
       if (baiduResult) {
         result = baiduResult;
+        usedBaiduOcr = true;
       } else {
         // 如果百度云识别失败，回退到模拟识别
         result = simulatePlateRecognition();
       }
+    } else {
+      // 没有图片时使用模拟识别
+      result = simulatePlateRecognition();
     }
 
-    const response: ApiResponse<PlateRecognitionResult> = {
+    const response: ApiResponse<PlateRecognitionResult & { usedBaiduOcr?: boolean }> = {
       success: true,
-      data: result,
-      message: '车牌识别成功',
+      data: {
+        ...result,
+        usedBaiduOcr,
+      },
+      message: usedBaiduOcr ? '百度云车牌识别成功' : '车牌识别成功（模拟模式）',
     };
 
     return NextResponse.json(response);
