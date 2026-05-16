@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -18,10 +18,7 @@ import {
   Info,
   ChevronRight,
   Settings,
-  Layers,
 } from 'lucide-react';
-import ParkingNavigationMap from '@/components/ParkingNavigationMap';
-import { ParkingSpace } from '@/types';
 
 interface ParkingStats {
   totalSpaces: number;
@@ -36,19 +33,13 @@ export default function UserPage() {
   const [parkingInfo, setParkingInfo] = useState<{
     found: boolean;
     space?: string;
-    spaceId?: string;
     entryTime?: string;
     fee?: number;
     message?: string;
   } | null>(null);
-  const [spaces, setSpaces] = useState<ParkingSpace[]>([]);
-  const [floor, setFloor] = useState(1);
-  const [activeTab, setActiveTab] = useState('query');
-  const [targetSpaceId, setTargetSpaceId] = useState<string | undefined>();
 
   useEffect(() => {
     fetchStats();
-    fetchSpaces();
   }, []);
 
   const fetchStats = async () => {
@@ -62,22 +53,6 @@ export default function UserPage() {
       console.error('获取数据失败:', error);
     }
   };
-
-  const fetchSpaces = async () => {
-    try {
-      const response = await fetch(`/api/parking/spaces?floor=${floor}`);
-      const data = await response.json();
-      if (data.success) {
-        setSpaces(data.data);
-      }
-    } catch (error) {
-      console.error('获取车位数据失败:', error);
-    }
-  };
-
-  useEffect(() => {
-    fetchSpaces();
-  }, [floor]);
 
   const handleSearchParking = async () => {
     if (!plateNumber) return;
@@ -94,7 +69,6 @@ export default function UserPage() {
         setParkingInfo({
           found: true,
           space: record.spaceNumber,
-          spaceId: record.spaceId,
           entryTime: new Date(record.entryTime).toLocaleString('zh-CN'),
           fee: record.fee,
         });
@@ -163,7 +137,7 @@ export default function UserPage() {
         </Card>
 
         {/* 功能区 */}
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+        <Tabs defaultValue="query" className="space-y-4">
           <TabsList className="grid w-full grid-cols-3 bg-white shadow">
             <TabsTrigger value="query" className="data-[state=active]:bg-blue-500 data-[state=active]:text-white">
               <Search className="w-4 h-4 mr-2" />
@@ -233,18 +207,6 @@ export default function UserPage() {
                             <span className="font-bold text-orange-600">¥{parkingInfo.fee}</span>
                           </div>
                         )}
-                        {parkingInfo.spaceId && (
-                          <Button
-                            className="mt-2 w-full bg-blue-600 hover:bg-blue-700"
-                            onClick={() => {
-                              setTargetSpaceId(parkingInfo.spaceId);
-                              setActiveTab('guide');
-                            }}
-                          >
-                            <Navigation className="w-4 h-4 mr-2" />
-                            导航到我的车位
-                          </Button>
-                        )}
                       </div>
                     ) : (
                       <div className="text-gray-600">
@@ -258,63 +220,78 @@ export default function UserPage() {
           </TabsContent>
 
           {/* 停车引导 */}
-          <TabsContent value="guide" className="space-y-4">
-            {/* 楼层切换 */}
-            <div className="flex items-center gap-2">
-              <Layers className="w-4 h-4 text-gray-500" />
-              <span className="text-sm text-gray-600">楼层：</span>
-              <div className="flex gap-1">
-                {[1, 2].map((f) => (
-                  <Button
-                    key={f}
-                    size="sm"
-                    variant={floor === f ? 'default' : 'outline'}
-                    onClick={() => setFloor(f)}
-                    className={floor === f ? 'bg-blue-600 hover:bg-blue-700' : ''}
-                  >
-                    {f}层
-                  </Button>
-                ))}
-              </div>
-            </div>
-
-            {/* 导航地图 */}
-            <ParkingNavigationMap
-              spaces={spaces}
-              floor={floor}
-              targetSpaceId={targetSpaceId}
-              onNavigate={(spaceId) => {
-                setTargetSpaceId(spaceId);
-              }}
-            />
-
-            {/* 从查询结果导航 */}
-            {parkingInfo?.found && parkingInfo.spaceId && (
-              <Card className="shadow border-green-200 bg-green-50">
-                <CardContent className="p-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="text-sm text-green-700 font-medium">
-                        已找到您的车辆：{plateNumber}
-                      </div>
-                      <div className="text-lg font-bold text-green-800">
-                        车位 {parkingInfo.space}
-                      </div>
+          <TabsContent value="guide">
+            <Card className="shadow">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Navigation className="w-5 h-5 text-blue-600" />
+                  停车引导地图
+                </CardTitle>
+                <CardDescription>
+                  查看停车场布局和空闲车位
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-4">
+                  {/* 图例 */}
+                  <div className="flex flex-wrap gap-4 p-3 bg-gray-50 rounded-lg">
+                    <div className="flex items-center gap-2">
+                      <div className="w-4 h-4 rounded bg-green-500"></div>
+                      <span className="text-sm">空闲</span>
                     </div>
-                    <Button
-                      className="bg-green-600 hover:bg-green-700"
-                      onClick={() => {
-                        setTargetSpaceId(parkingInfo.spaceId);
-                        setActiveTab('guide');
-                      }}
-                    >
-                      <Navigation className="w-4 h-4 mr-2" />
-                      导航过去
-                    </Button>
+                    <div className="flex items-center gap-2">
+                      <div className="w-4 h-4 rounded bg-red-500"></div>
+                      <span className="text-sm">已占用</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="w-4 h-4 rounded bg-yellow-500"></div>
+                      <span className="text-sm">预留</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm">⭐ VIP</span>
+                      <span className="text-sm">🚛 大型车</span>
+                      <span className="text-sm">♿ 无障碍</span>
+                    </div>
                   </div>
-                </CardContent>
-              </Card>
-            )}
+
+                  {/* 推荐车位 */}
+                  <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-blue-800 font-semibold">推荐车位</span>
+                      <Badge className="bg-green-500">空闲</Badge>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="text-2xl font-bold text-blue-700">1A05</div>
+                        <div className="text-sm text-gray-600">1层 A区 5号</div>
+                      </div>
+                      <Button className="bg-blue-600 hover:bg-blue-700">
+                        <Navigation className="w-4 h-4 mr-2" />
+                        导航
+                      </Button>
+                    </div>
+                  </div>
+
+                  {/* 简化地图 */}
+                  <div className="grid grid-cols-5 gap-2 p-4 bg-gray-50 rounded-lg">
+                    {Array.from({ length: 20 }).map((_, i) => (
+                      <div
+                        key={i}
+                        className={`aspect-square rounded flex items-center justify-center text-xs font-mono ${
+                          Math.random() > 0.4 ? 'bg-red-200 text-red-700' : 'bg-green-200 text-green-700'
+                        }`}
+                      >
+                        {String(i + 1).padStart(2, '0')}
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="text-center text-sm text-gray-500">
+                    绿色为空闲车位，点击可查看详情
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
           </TabsContent>
 
           {/* 停车信息 */}
