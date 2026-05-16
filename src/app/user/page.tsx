@@ -40,6 +40,7 @@ export default function UserPage() {
     message?: string;
   } | null>(null);
   const [navigateToSpace, setNavigateToSpace] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState('query');
 
   useEffect(() => {
     fetchStats();
@@ -140,7 +141,7 @@ export default function UserPage() {
         </Card>
 
         {/* 功能区 */}
-        <Tabs defaultValue="query" className="space-y-4">
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
           <TabsList className="grid w-full grid-cols-3 bg-white shadow">
             <TabsTrigger value="query" className="data-[state=active]:bg-blue-500 data-[state=active]:text-white">
               <Search className="w-4 h-4 mr-2" />
@@ -148,7 +149,7 @@ export default function UserPage() {
             </TabsTrigger>
             <TabsTrigger value="guide" className="data-[state=active]:bg-blue-500 data-[state=active]:text-white">
               <Navigation className="w-4 h-4 mr-2" />
-              停车引导
+              停车场引导
             </TabsTrigger>
             <TabsTrigger value="info" className="data-[state=active]:bg-blue-500 data-[state=active]:text-white">
               <Info className="w-4 h-4 mr-2" />
@@ -214,9 +215,7 @@ export default function UserPage() {
                           className="w-full bg-blue-600 hover:bg-blue-700 mt-1"
                           onClick={() => {
                             setNavigateToSpace(parkingInfo.space || null);
-                            // 切换到引导 tab
-                            const guideTab = document.querySelector('[data-value="guide"]') as HTMLElement;
-                            guideTab?.click();
+                            setActiveTab('guide');
                           }}
                         >
                           <Navigation className="w-4 h-4 mr-2" />
@@ -234,9 +233,12 @@ export default function UserPage() {
             </Card>
           </TabsContent>
 
-          {/* 停车引导 */}
+          {/* 停车场引导 */}
           <TabsContent value="guide">
-            <ParkingNavigation />
+            <ParkingNavigation
+              targetSpaceNumber={navigateToSpace}
+              onNavigationStarted={() => setNavigateToSpace(null)}
+            />
           </TabsContent>
 
           {/* 停车信息 */}

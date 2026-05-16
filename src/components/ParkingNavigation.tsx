@@ -10,10 +10,11 @@ import { buildNavGraph, findPath, LAYOUT, NavResult } from '@/lib/navigation';
 import { Navigation, MapPin, Footprints, ArrowRight, RotateCcw, ChevronRight, LocateFixed } from 'lucide-react';
 
 interface Props {
-  targetSpace?: ParkingSpace | null;
+  targetSpaceNumber?: string | null;
+  onNavigationStarted?: () => void;
 }
 
-export default function ParkingNavigation({ targetSpace }: Props) {
+export default function ParkingNavigation({ targetSpaceNumber, onNavigationStarted }: Props) {
   const [spaces, setSpaces] = useState<ParkingSpace[]>([]);
   const [selectedFloor, setSelectedFloor] = useState<string>('1');
   const [startPoint, setStartPoint] = useState<string>('entrance-1-f1');
@@ -30,13 +31,31 @@ export default function ParkingNavigation({ targetSpace }: Props) {
     fetchSpaces();
   }, [selectedFloor]);
 
+  // 当外部传入目标车位号时，自动设置楼层、目标并开始导航
   useEffect(() => {
-    if (targetSpace) {
-      const spaceNodeId = `space-${targetSpace.spaceNumber}`;
-      setEndPoint(spaceNodeId);
-      setSelectedFloor(String(targetSpace.floor));
+    if (!targetSpaceNumber) return;
+    const spaceNodeId = `space-${targetSpaceNumber}`;
+    // 从车位号解析楼层，如 "1A05" → 1，"2C12" → 2
+    const floorNum = parseInt(targetSpaceNumber.charAt(0));
+    if (!isNaN(floorNum)) {
+      setSelectedFloor(String(floorNum));
     }
-  }, [targetSpace]);
+    setEndPoint(spaceNodeId);
+    // 延迟一帧确保 floor 和 graph 已更新后再导航
+    setTimeout(() => {
+      setNavResult(null);
+      setAnimProgress(0);
+      setCurrentStep(0);
+      // 使用最新的 floor 来 build graph
+      const graph = buildNavGraph(floorNum);
+      const result = findPath(graph, startPoint, spaceNodeId);
+      if (result) {
+        setNavResult(result);
+        setIsAnimating(true);
+      }
+      onNavigationStarted?.();
+    }, 100);
+  }, [targetSpaceNumber]);
 
   // 动画效果
   useEffect(() => {
@@ -229,7 +248,7 @@ export default function ParkingNavigation({ targetSpace }: Props) {
                 const sx = LAYOUT.spaceX(zoneIdx, col);
                 const status = spaceStatusMap[spaceNumber] || 'available';
                 const isSelected = endPoint === `space-${spaceNumber}`;
-                const isTarget = targetSpace?.spaceNumber === spaceNumber;
+                const isTarget = targetSpaceNumber === spaceNumber;
                 const isOnPath = navResult?.path.includes(`space-${spaceNumber}`);
 
                 let sy: number;
