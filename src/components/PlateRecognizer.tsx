@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Camera, Upload, CheckCircle, XCircle, Car, Loader2, Image as ImageIcon } from 'lucide-react';
+import { Camera, Upload, CheckCircle, XCircle, Car, Loader2, Image as ImageIcon, Zap, Eye } from 'lucide-react';
 import { PlateRecognitionResult, ParkingSpace } from '@/types';
 
 interface Props {
@@ -25,6 +25,7 @@ export default function PlateRecognizer({ onRefresh }: Props) {
     fee?: number;
   } | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState(false);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -47,7 +48,7 @@ export default function PlateRecognizer({ onRefresh }: Props) {
       const base64 = e.target?.result as string;
       setPreviewImage(base64);
       
-      // 自动开始识别
+      // 自动开始百度云 OCR 识别
       await recognizeFromImage(base64);
     };
     reader.readAsDataURL(file);
@@ -106,6 +107,26 @@ export default function PlateRecognizer({ onRefresh }: Props) {
       console.error('车牌识别失败:', error);
     } finally {
       setRecognizing(false);
+    }
+  };
+
+  // 拖拽事件处理
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragOver(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragOver(false);
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragOver(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) {
+      handleImageUpload(file);
     }
   };
 
@@ -173,7 +194,7 @@ export default function PlateRecognizer({ onRefresh }: Props) {
           <CardTitle className="text-white flex items-center gap-2">
             <Camera className="w-5 h-5" />
             车牌识别
-            <Badge className="ml-2 bg-green-500/20 text-green-400 border-green-500/30">
+            <Badge className="ml-2 bg-green-500/20 text-green-400 border-green-500/30 text-xs">
               百度云OCR已接入
             </Badge>
           </CardTitle>
@@ -198,48 +219,83 @@ export default function PlateRecognizer({ onRefresh }: Props) {
             </Button>
           </div>
 
-          {/* 图片预览 */}
-          {previewImage && (
-            <div className="relative rounded-lg overflow-hidden border border-white/20">
-              <img 
-                src={previewImage} 
-                alt="车牌图片" 
-                className="w-full h-48 object-cover"
-              />
-              {recognizing && (
-                <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
-                  <div className="flex items-center gap-2 text-white">
-                    <Loader2 className="w-6 h-6 animate-spin" />
-                    <span>百度云识别中...</span>
+          {/* 图片上传区域 - 主操作区 */}
+          <div
+            className={`relative rounded-xl border-2 border-dashed transition-all duration-200 ${
+              dragOver 
+                ? 'border-blue-400 bg-blue-500/10' 
+                : previewImage 
+                  ? 'border-green-400/50 bg-green-500/5'
+                  : 'border-white/20 bg-white/5 hover:border-blue-400/50 hover:bg-blue-500/5'
+            }`}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+          >
+            {previewImage ? (
+              <div className="relative">
+                <img 
+                  src={previewImage} 
+                  alt="车牌图片" 
+                  className="w-full h-52 object-cover rounded-xl"
+                />
+                {recognizing && (
+                  <div className="absolute inset-0 bg-black/60 rounded-xl flex items-center justify-center">
+                    <div className="flex items-center gap-3 text-white">
+                      <Loader2 className="w-8 h-8 animate-spin text-blue-400" />
+                      <div>
+                        <div className="font-semibold">百度云 OCR 识别中...</div>
+                        <div className="text-sm text-gray-300">正在调用百度云接口</div>
+                      </div>
+                    </div>
                   </div>
+                )}
+                {/* 重新上传按钮 */}
+                {!recognizing && (
+                  <div className="absolute bottom-2 right-2">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="bg-black/60 hover:bg-black/80 text-white"
+                    >
+                      <Upload className="w-3 h-3 mr-1" />
+                      重新上传
+                    </Button>
+                  </div>
+                )}
+                {/* OCR 标记 */}
+                {recognizingResult && (
+                  <div className="absolute top-2 left-2">
+                    <Badge className={`text-xs ${recognizingResult.usedBaiduOcr ? "bg-green-500/80 text-white" : "bg-yellow-500/80 text-white"}`}>
+                      {recognizingResult.usedBaiduOcr ? (
+                        <><Zap className="w-3 h-3 mr-1" />百度云OCR</>
+                      ) : (
+                        <><Eye className="w-3 h-3 mr-1" />模拟识别</>
+                      )}
+                    </Badge>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div 
+                className="p-8 text-center cursor-pointer"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-blue-500/20 flex items-center justify-center">
+                  <Upload className="w-8 h-8 text-blue-400" />
                 </div>
-              )}
-            </div>
-          )}
-
-          {/* 上传和模拟按钮 */}
-          <div className="grid grid-cols-2 gap-2">
-            <Button
-              onClick={() => fileInputRef.current?.click()}
-              disabled={recognizing}
-              className="bg-blue-500 hover:bg-blue-600"
-            >
-              {recognizing ? (
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-              ) : (
-                <Upload className="w-4 h-4 mr-2" />
-              )}
-              上传图片识别
-            </Button>
-            <Button
-              variant="outline"
-              onClick={handleSimulateRecognize}
-              disabled={recognizing}
-              className="bg-white/10 border-white/20 text-white hover:bg-white/20"
-            >
-              <ImageIcon className="w-4 h-4 mr-2" />
-              模拟识别
-            </Button>
+                <div className="text-white font-semibold text-lg mb-1">点击上传车牌图片</div>
+                <div className="text-gray-400 text-sm mb-3">或将图片拖拽到此处</div>
+                <div className="flex items-center justify-center gap-2 text-xs">
+                  <Badge variant="outline" className="bg-blue-500/10 text-blue-400 border-blue-500/30">
+                    <Zap className="w-3 h-3 mr-1" />
+                    自动调用百度云OCR识别
+                  </Badge>
+                </div>
+                <div className="text-gray-500 text-xs mt-2">支持 JPG / PNG / BMP，最大 10MB</div>
+              </div>
+            )}
             <input
               ref={fileInputRef}
               type="file"
@@ -254,40 +310,65 @@ export default function PlateRecognizer({ onRefresh }: Props) {
             />
           </div>
 
+          {/* 模拟识别 - 次要操作 */}
+          <div className="flex items-center gap-3">
+            <div className="flex-1 h-px bg-white/10"></div>
+            <span className="text-gray-500 text-xs">或</span>
+            <div className="flex-1 h-px bg-white/10"></div>
+          </div>
+          <Button
+            variant="outline"
+            onClick={handleSimulateRecognize}
+            disabled={recognizing}
+            className="w-full bg-white/5 border-white/10 text-gray-400 hover:bg-white/10 hover:text-gray-300"
+            size="sm"
+          >
+            {recognizing ? (
+              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+            ) : (
+              <Eye className="w-4 h-4 mr-2" />
+            )}
+            模拟识别（仅测试用）
+          </Button>
+
           {/* 识别结果 */}
           {recognizingResult && (
-            <div className="p-4 rounded-lg bg-white/10 border border-white/20">
-              <div className="flex items-center gap-2 mb-2">
-                <CheckCircle className="w-5 h-5 text-green-400" />
+            <div className={`p-4 rounded-xl border ${recognizingResult.usedBaiduOcr ? 'bg-green-500/5 border-green-500/30' : 'bg-yellow-500/5 border-yellow-500/30'}`}>
+              <div className="flex items-center gap-2 mb-3">
+                <CheckCircle className={`w-5 h-5 ${recognizingResult.usedBaiduOcr ? 'text-green-400' : 'text-yellow-400'}`} />
                 <span className="text-white font-semibold">识别成功</span>
                 <Badge className={recognizingResult.usedBaiduOcr ? "ml-auto bg-green-500/20 text-green-400 border-green-500/30" : "ml-auto bg-yellow-500/20 text-yellow-400 border-yellow-500/30"}>
-                  {recognizingResult.usedBaiduOcr ? '百度云OCR' : '模拟识别'}
+                  {recognizingResult.usedBaiduOcr ? (
+                    <><Zap className="w-3 h-3 mr-1" />百度云OCR</>
+                  ) : (
+                    <><Eye className="w-3 h-3 mr-1" />模拟识别</>
+                  )}
                 </Badge>
-                <Badge variant="outline" className="bg-blue-500/20 text-blue-400 border-blue-500/30">
+                <Badge variant="outline" className={`bg-blue-500/20 text-blue-400 border-blue-500/30`}>
                   置信度: {(recognizingResult.confidence * 100).toFixed(0)}%
                 </Badge>
               </div>
-              <div className="grid grid-cols-2 gap-2 text-sm">
-                <div>
-                  <span className="text-gray-400">车牌号:</span>
-                  <span className="ml-2 text-white font-mono text-lg">{recognizingResult.plateNumber}</span>
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                <div className="bg-white/5 rounded-lg p-3">
+                  <div className="text-gray-400 text-xs mb-1">车牌号</div>
+                  <span className="text-white font-mono text-xl font-bold">{recognizingResult.plateNumber}</span>
                 </div>
                 {recognizingResult.color && (
-                  <div>
-                    <span className="text-gray-400">车牌颜色:</span>
-                    <span className="ml-2 text-white">{recognizingResult.color}</span>
+                  <div className="bg-white/5 rounded-lg p-3">
+                    <div className="text-gray-400 text-xs mb-1">车牌颜色</div>
+                    <span className="text-white">{recognizingResult.color}</span>
                   </div>
                 )}
                 {recognizingResult.vehicleColor && (
-                  <div>
-                    <span className="text-gray-400">车身颜色:</span>
-                    <span className="ml-2 text-white">{recognizingResult.vehicleColor}</span>
+                  <div className="bg-white/5 rounded-lg p-3">
+                    <div className="text-gray-400 text-xs mb-1">车身颜色</div>
+                    <span className="text-white">{recognizingResult.vehicleColor}</span>
                   </div>
                 )}
                 {recognizingResult.vehicleType && (
-                  <div>
-                    <span className="text-gray-400">车辆类型:</span>
-                    <span className="ml-2 text-white">{recognizingResult.vehicleType}</span>
+                  <div className="bg-white/5 rounded-lg p-3">
+                    <div className="text-gray-400 text-xs mb-1">车辆类型</div>
+                    <span className="text-white">{recognizingResult.vehicleType}</span>
                   </div>
                 )}
               </div>
@@ -367,8 +448,8 @@ export default function PlateRecognizer({ onRefresh }: Props) {
             <div className="h-64 flex items-center justify-center text-gray-500">
               <div className="text-center">
                 <Camera className="w-12 h-12 mx-auto mb-2 opacity-50" />
-                <p>请上传车牌图片或使用模拟识别</p>
-                <p className="text-sm mt-2 text-gray-600">支持百度云 OCR 真实识别</p>
+                <p>请上传车牌图片进行识别</p>
+                <p className="text-sm mt-2 text-gray-600">上传图片将自动调用百度云 OCR 识别</p>
               </div>
             </div>
           )}
