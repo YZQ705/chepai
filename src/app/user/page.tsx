@@ -18,7 +18,9 @@ import {
   Info,
   ChevronRight,
   Settings,
+  LocateFixed,
 } from 'lucide-react';
+import ParkingNavigation from '@/components/ParkingNavigation';
 
 interface ParkingStats {
   totalSpaces: number;
@@ -37,6 +39,7 @@ export default function UserPage() {
     fee?: number;
     message?: string;
   } | null>(null);
+  const [navigateToSpace, setNavigateToSpace] = useState<string | null>(null);
 
   useEffect(() => {
     fetchStats();
@@ -207,6 +210,18 @@ export default function UserPage() {
                             <span className="font-bold text-orange-600">¥{parkingInfo.fee}</span>
                           </div>
                         )}
+                        <Button
+                          className="w-full bg-blue-600 hover:bg-blue-700 mt-1"
+                          onClick={() => {
+                            setNavigateToSpace(parkingInfo.space || null);
+                            // 切换到引导 tab
+                            const guideTab = document.querySelector('[data-value="guide"]') as HTMLElement;
+                            guideTab?.click();
+                          }}
+                        >
+                          <Navigation className="w-4 h-4 mr-2" />
+                          导航到我的车位
+                        </Button>
                       </div>
                     ) : (
                       <div className="text-gray-600">
@@ -221,77 +236,7 @@ export default function UserPage() {
 
           {/* 停车引导 */}
           <TabsContent value="guide">
-            <Card className="shadow">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Navigation className="w-5 h-5 text-blue-600" />
-                  停车引导地图
-                </CardTitle>
-                <CardDescription>
-                  查看停车场布局和空闲车位
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  {/* 图例 */}
-                  <div className="flex flex-wrap gap-4 p-3 bg-gray-50 rounded-lg">
-                    <div className="flex items-center gap-2">
-                      <div className="w-4 h-4 rounded bg-green-500"></div>
-                      <span className="text-sm">空闲</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <div className="w-4 h-4 rounded bg-red-500"></div>
-                      <span className="text-sm">已占用</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <div className="w-4 h-4 rounded bg-yellow-500"></div>
-                      <span className="text-sm">预留</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm">⭐ VIP</span>
-                      <span className="text-sm">🚛 大型车</span>
-                      <span className="text-sm">♿ 无障碍</span>
-                    </div>
-                  </div>
-
-                  {/* 推荐车位 */}
-                  <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-blue-800 font-semibold">推荐车位</span>
-                      <Badge className="bg-green-500">空闲</Badge>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <div className="text-2xl font-bold text-blue-700">1A05</div>
-                        <div className="text-sm text-gray-600">1层 A区 5号</div>
-                      </div>
-                      <Button className="bg-blue-600 hover:bg-blue-700">
-                        <Navigation className="w-4 h-4 mr-2" />
-                        导航
-                      </Button>
-                    </div>
-                  </div>
-
-                  {/* 简化地图 */}
-                  <div className="grid grid-cols-5 gap-2 p-4 bg-gray-50 rounded-lg">
-                    {Array.from({ length: 20 }).map((_, i) => (
-                      <div
-                        key={i}
-                        className={`aspect-square rounded flex items-center justify-center text-xs font-mono ${
-                          Math.random() > 0.4 ? 'bg-red-200 text-red-700' : 'bg-green-200 text-green-700'
-                        }`}
-                      >
-                        {String(i + 1).padStart(2, '0')}
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="text-center text-sm text-gray-500">
-                    绿色为空闲车位，点击可查看详情
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+            <ParkingNavigation />
           </TabsContent>
 
           {/* 停车信息 */}
