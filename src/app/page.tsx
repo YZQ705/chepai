@@ -20,11 +20,15 @@ import {
   Clock,
   TrendingUp,
   UserRound,
+  Navigation,
+  Layers,
 } from 'lucide-react';
 import ParkingMap from '@/components/ParkingMap';
 import PlateRecognizer from '@/components/PlateRecognizer';
 import BarrierControl from '@/components/BarrierControl';
 import ParkingRecords from '@/components/ParkingRecords';
+import ParkingNavigationMap from '@/components/ParkingNavigationMap';
+import { ParkingSpace } from '@/types';
 
 interface ParkingStats {
   totalSpaces: number;
@@ -40,13 +44,33 @@ interface ParkingStats {
 export default function AdminDashboard() {
   const [stats, setStats] = useState<ParkingStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [navSpaces, setNavSpaces] = useState<ParkingSpace[]>([]);
+  const [navFloor, setNavFloor] = useState(1);
+  const [targetSpaceId, setTargetSpaceId] = useState<string | undefined>();
 
   useEffect(() => {
     fetchStats();
+    fetchNavSpaces();
     // 每30秒刷新一次统计数据
     const interval = setInterval(fetchStats, 30000);
     return () => clearInterval(interval);
   }, []);
+
+  const fetchNavSpaces = async () => {
+    try {
+      const response = await fetch(`/api/parking/spaces?floor=${navFloor}`);
+      const data = await response.json();
+      if (data.success) {
+        setNavSpaces(data.data);
+      }
+    } catch (error) {
+      console.error('获取车位数据失败:', error);
+    }
+  };
+
+  useEffect(() => {
+    fetchNavSpaces();
+  }, [navFloor]);
 
   const fetchStats = async () => {
     try {
@@ -186,6 +210,10 @@ export default function AdminDashboard() {
               <MapPin className="w-4 h-4 mr-2" />
               停车场地图
             </TabsTrigger>
+            <TabsTrigger value="navigate" className="data-[state=active]:bg-cyan-500/20 data-[state=active]:text-cyan-400">
+              <Navigation className="w-4 h-4 mr-2" />
+              导航引导
+            </TabsTrigger>
             <TabsTrigger value="recognize" className="data-[state=active]:bg-green-500/20 data-[state=active]:text-green-400">
               <Camera className="w-4 h-4 mr-2" />
               车牌识别
@@ -202,6 +230,32 @@ export default function AdminDashboard() {
 
           <TabsContent value="map">
             <ParkingMap />
+          </TabsContent>
+
+          <TabsContent value="navigate" className="space-y-4">
+            <div className="flex items-center gap-2 mb-2">
+              <Layers className="w-4 h-4 text-gray-400" />
+              <span className="text-sm text-gray-400">楼层：</span>
+              <div className="flex gap-1">
+                {[1, 2].map((f) => (
+                  <Button
+                    key={f}
+                    size="sm"
+                    variant={navFloor === f ? 'default' : 'outline'}
+                    onClick={() => setNavFloor(f)}
+                    className={navFloor === f ? 'bg-cyan-600 hover:bg-cyan-700' : 'border-white/20 text-gray-400'}
+                  >
+                    {f}层
+                  </Button>
+                ))}
+              </div>
+            </div>
+            <ParkingNavigationMap
+              spaces={navSpaces}
+              floor={navFloor}
+              targetSpaceId={targetSpaceId}
+              onNavigate={(spaceId) => setTargetSpaceId(spaceId)}
+            />
           </TabsContent>
 
           <TabsContent value="recognize">
