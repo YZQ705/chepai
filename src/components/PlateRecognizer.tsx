@@ -59,6 +59,7 @@ export default function PlateRecognizer({ onRefresh }: Props) {
     setRecognizingResult(null);
     
     try {
+      console.log('[PlateRecognizer] 发送图片识别请求, 图片大小:', imageBase64.length, '字节');
       const response = await fetch('/api/plate-recognize', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -66,6 +67,7 @@ export default function PlateRecognizer({ onRefresh }: Props) {
       });
       
       const data = await response.json();
+      console.log('[PlateRecognizer] 识别响应:', JSON.stringify(data));
       
       if (data.success) {
         setRecognizingResult(data.data);
@@ -258,12 +260,12 @@ export default function PlateRecognizer({ onRefresh }: Props) {
               <div className="flex items-center gap-2 mb-2">
                 <CheckCircle className="w-5 h-5 text-green-400" />
                 <span className="text-white font-semibold">识别成功</span>
-                <Badge variant="outline" className="ml-auto bg-blue-500/20 text-blue-400 border-blue-500/30">
+                <Badge className={recognizingResult.usedBaiduOcr ? "ml-auto bg-green-500/20 text-green-400 border-green-500/30" : "ml-auto bg-yellow-500/20 text-yellow-400 border-yellow-500/30"}>
+                  {recognizingResult.usedBaiduOcr ? '百度云OCR' : '模拟识别'}
+                </Badge>
+                <Badge variant="outline" className="bg-blue-500/20 text-blue-400 border-blue-500/30">
                   置信度: {(recognizingResult.confidence * 100).toFixed(0)}%
                 </Badge>
-                {recognizingResult.usedBaiduOcr && (
-                  <Badge className="bg-green-500/20 text-green-400">百度云</Badge>
-                )}
               </div>
               <div className="grid grid-cols-2 gap-2 text-sm">
                 <div>

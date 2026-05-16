@@ -118,12 +118,16 @@ async function baiduPlateRecognition(imageBase64: string): Promise<PlateRecognit
         'black': '黑色',
       };
 
-      return {
+      const result: PlateRecognitionResult = {
         plateNumber: data.words_result.number,
         confidence: avgConfidence,
         color: colorMap[data.words_result.color] || data.words_result.color || '蓝色',
+        vehicleColor: '未知',  // 百度云车牌识别不返回车身颜色
+        vehicleType: '未知',   // 百度云车牌识别不返回车型
         timestamp: new Date(),
       };
+
+      return result;
     }
 
     // 如果识别失败，返回错误信息
@@ -138,30 +142,46 @@ async function baiduPlateRecognition(imageBase64: string): Promise<PlateRecognit
   }
 }
 
+// 增加 API 路由请求体大小限制，支持大图片上传
+export const config = {
+  api: {
+    bodyParser: {
+      sizeLimit: '10mb',
+    },
+  },
+};
+
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const { image, useSimulation } = body;
+
+    console.log('[plate-recognize] 收到请求, useSimulation:', useSimulation, '图片数据长度:', image?.length || 0);
 
     let result: PlateRecognitionResult;
     let usedBaiduOcr = false;
 
     // 如果明确要求模拟，则使用模拟识别
     if (useSimulation) {
+      console.log('[plate-recognize] 使用模拟识别');
       result = simulatePlateRecognition();
     } else if (image) {
       // 尝试使用百度云 OCR
+      console.log('[plate-recognize] 尝试百度云 OCR 识别...');
       const baiduResult = await baiduPlateRecognition(image);
       
       if (baiduResult) {
+        console.log('[plate-recognize] 百度云 OCR 识别成功:', baiduResult.plateNumber);
         result = baiduResult;
         usedBaiduOcr = true;
       } else {
         // 如果百度云识别失败，回退到模拟识别
+        console.warn('[plate-recognize] 百度云 OCR 失败，回退到模拟识别');
         result = simulatePlateRecognition();
       }
     } else {
       // 没有图片时使用模拟识别
+      console.log('[plate-recognize] 无图片，使用模拟识别');
       result = simulatePlateRecognition();
     }
 
