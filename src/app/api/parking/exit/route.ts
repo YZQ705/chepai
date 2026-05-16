@@ -1,46 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { dataStore } from '@/lib/store';
 import { ApiResponse, ParkingRecord } from '@/types';
-
-// 计算停车费用
-function calculateParkingFee(
-  entryTime: Date,
-  exitTime: Date,
-  isMonthly: boolean,
-  monthlyExpiry: Date | undefined,
-  hourlyRate: number
-): number {
-  // 如果是月卡用户且未过期，免费
-  if (isMonthly && monthlyExpiry && new Date(monthlyExpiry) > exitTime) {
-    return 0;
-  }
-
-  // 计算停车时长（分钟）
-  const durationMs = exitTime.getTime() - entryTime.getTime();
-  const durationMinutes = Math.ceil(durationMs / (1000 * 60));
-  
-  // 免费时长（15分钟）
-  const freeMinutes = 15;
-  if (durationMinutes <= freeMinutes) {
-    return 0;
-  }
-
-  // 计费时长（扣除免费时长）
-  const chargeableMinutes = durationMinutes - freeMinutes;
-  const chargeableHours = Math.ceil(chargeableMinutes / 60);
-
-  // 首小时按车位费率，后续每小时按60%计算
-  const firstHourRate = hourlyRate;
-  const additionalHourRate = hourlyRate * 0.6;
-  
-  if (chargeableHours <= 1) {
-    return firstHourRate;
-  } else {
-    const fee = firstHourRate + (chargeableHours - 1) * additionalHourRate;
-    // 每日封顶 50 元
-    return Math.min(fee, 50);
-  }
-}
+import { calculateParkingFee, calculateDuration, formatDuration } from '@/lib/pricing';
 
 // 车辆出场
 export async function POST(request: NextRequest) {
@@ -90,8 +51,7 @@ export async function POST(request: NextRequest) {
     );
 
     // 计算停车时长
-    const durationMs = exitTime.getTime() - new Date(record.entryTime).getTime();
-    const durationMinutes = Math.ceil(durationMs / (1000 * 60));
+    const durationMinutes = calculateDuration(record.entryTime, exitTime);
 
     // 更新停车记录
     const updatedRecord = dataStore.updateParkingRecord(record.id, {
@@ -154,20 +114,6 @@ export async function POST(request: NextRequest) {
     };
 
     return NextResponse.json(response, { status: 500 });
-  }
-}
-
-// 格式化时长
-function formatDuration(minutes: number): string {
-  const hours = Math.floor(minutes / 60);
-  const mins = minutes % 60;
-  
-  if (hours === 0) {
-    return `${mins}分钟`;
-  } else if (mins === 0) {
-    return `${hours}小时`;
-  } else {
-    return `${hours}小时${mins}分钟`;
   }
 }
 

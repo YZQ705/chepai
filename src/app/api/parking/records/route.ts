@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { dataStore } from '@/lib/store';
 import { ApiResponse, ParkingRecord, PaginatedResponse } from '@/types';
+import { getRealtimeFeeInfo, formatDuration } from '@/lib/pricing';
 
 // 查询停车记录
 export async function GET(request: NextRequest) {
@@ -34,8 +35,22 @@ export async function GET(request: NextRequest) {
     const startIndex = (page - 1) * pageSize;
     const paginatedRecords = records.slice(startIndex, startIndex + pageSize);
 
+    // 为停车中的记录附加实时费用和时长信息
+    const enrichedRecords = paginatedRecords.map(record => {
+      if (record.status === 'active') {
+        const feeInfo = getRealtimeFeeInfo(record);
+        return {
+          ...record,
+          duration: feeInfo.durationMinutes,
+          fee: feeInfo.fee,
+          _isMonthly: feeInfo.isMonthly,
+        };
+      }
+      return record;
+    });
+
     const response: PaginatedResponse<ParkingRecord> = {
-      data: paginatedRecords,
+      data: enrichedRecords,
       total,
       page,
       pageSize,

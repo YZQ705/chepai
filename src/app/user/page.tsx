@@ -37,6 +37,8 @@ export default function UserPage() {
     space?: string;
     entryTime?: string;
     fee?: number;
+    durationMinutes?: number;
+    isMonthly?: boolean;
     message?: string;
   } | null>(null);
   const [navigateToSpace, setNavigateToSpace] = useState<string | null>(null);
@@ -45,6 +47,15 @@ export default function UserPage() {
   useEffect(() => {
     fetchStats();
   }, []);
+
+  // 停车中记录自动刷新费用（每30秒）
+  useEffect(() => {
+    if (!parkingInfo?.found || parkingInfo.isMonthly) return;
+    const timer = setInterval(() => {
+      if (plateNumber) handleSearchParking();
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [parkingInfo?.found, parkingInfo?.isMonthly, plateNumber]);
 
   const fetchStats = async () => {
     try {
@@ -75,6 +86,8 @@ export default function UserPage() {
           space: record.spaceNumber,
           entryTime: new Date(record.entryTime).toLocaleString('zh-CN'),
           fee: record.fee,
+          durationMinutes: record.duration,
+          isMonthly: (record as Record<string, unknown>)._isMonthly as boolean || false,
         });
       } else {
         setParkingInfo({
@@ -208,7 +221,22 @@ export default function UserPage() {
                         {parkingInfo.fee !== undefined && (
                           <div className="flex items-center gap-2 text-lg">
                             <span className="text-gray-500">当前费用：</span>
-                            <span className="font-bold text-orange-600">¥{parkingInfo.fee}</span>
+                            {parkingInfo.isMonthly ? (
+                              <Badge className="bg-purple-500 text-base px-3 py-1">月卡免费</Badge>
+                            ) : (
+                              <span className={`font-bold ${parkingInfo.fee > 0 ? 'text-orange-600' : 'text-green-600'}`}>
+                                ¥{parkingInfo.fee}
+                                {parkingInfo.fee === 0 && parkingInfo.durationMinutes && parkingInfo.durationMinutes <= 15 && (
+                                  <span className="text-sm text-gray-400 ml-1">（免费时长内）</span>
+                                )}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        {parkingInfo.durationMinutes !== undefined && (
+                          <div className="flex items-center gap-2 text-sm text-gray-500">
+                            <Clock className="w-4 h-4" />
+                            已停 {Math.floor(parkingInfo.durationMinutes / 60)}小时{parkingInfo.durationMinutes % 60}分钟
                           </div>
                         )}
                         <Button

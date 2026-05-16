@@ -93,6 +93,18 @@ export default function ParkingRecords() {
     }
   };
 
+  // 自动刷新停车中的记录费用（每30秒）
+  useEffect(() => {
+    const hasActiveRecords = records.some(r => r.status === 'active');
+    if (!hasActiveRecords) return;
+
+    const timer = setInterval(() => {
+      fetchRecords();
+    }, 30000);
+
+    return () => clearInterval(timer);
+  }, [records]);
+
   return (
     <Card className="bg-white/5 backdrop-blur-lg border-white/10">
       <CardHeader>
@@ -193,7 +205,19 @@ export default function ParkingRecords() {
                     <TableCell className="text-white">
                       <div className="flex items-center gap-1">
                         <DollarSign className="w-4 h-4 text-yellow-400" />
-                        {record.fee !== undefined ? `¥${record.fee}` : '-'}
+                        {record.fee !== undefined ? (
+                          <span className={record.status === 'active' && record.fee > 0 ? 'text-orange-400 font-semibold' : ''}>
+                            ¥{record.fee}
+                            {record.status === 'active' && record.fee > 0 && (
+                              <span className="text-xs text-gray-400 ml-1">实时</span>
+                            )}
+                          </span>
+                        ) : (
+                          <span className="text-gray-500">-</span>
+                        )}
+                        {'_isMonthly' in record && (record as { _isMonthly?: boolean })._isMonthly && (
+                          <Badge className="bg-purple-500 text-xs ml-1">月卡</Badge>
+                        )}
                       </div>
                     </TableCell>
                     <TableCell>{getStatusBadge(record.status)}</TableCell>

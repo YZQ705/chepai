@@ -143,14 +143,6 @@ async function baiduPlateRecognition(imageBase64: string): Promise<PlateRecognit
 }
 
 // 增加 API 路由请求体大小限制，支持大图片上传
-export const config = {
-  api: {
-    bodyParser: {
-      sizeLimit: '10mb',
-    },
-  },
-};
-
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
